@@ -10,7 +10,7 @@
 //   3. Merchant / Pay Bill  — "Payment Tk <amount> to <merchant> from <phone>..."
 //   4. iBanking deposit     — "You have received deposit from iBanking of Tk ..."
 //   5. Agent Cash In        — "Cash In Tk <amount> from <phone> successful..."
-//   6. Merchant till        — "You have received payment Tk <amount> from <phone>..."
+//   6. Merchant till        — "You have received payment [of] Tk <amount> [from <phone>]..."
 //
 // MERCHANT ACCOUNT — pattern 6 is the merchant-account wording, and it is
 // parked here on purpose, ahead of the structural work. It reports type
@@ -176,9 +176,14 @@ const CASH_IN_REGEX = new RegExp(
 // is the payment's only payer identity. For a client with requireSenderMatch, a
 // mid-number mask cannot be matched by trailing digits, while "XXXXXXXX527" is
 // matched on its last three digits alone; see senderMatches in routes/v1.js.
+//
+// A newer wording drops the payer entirely and adds "of" — "You have received
+// payment of Tk 430.00. Fee Tk 0.00. Balance Tk 17,328.70. TrxID DLF2UQW946 at
+// 15/12/2026 13:05" — so both are optional. With no number the parser yields a
+// null sender and ingest falls back to the SMS originator, as for deposits.
 // ---------------------------------------------------------------------------
 const MERCHANT_REGEX = new RegExp(
-  `You have received payment (?:Tk|BDT) ${AMOUNT} from ${PHONE_MASKED}\\.\\s*` +
+  `You have received payment (?:of )?(?:Tk|BDT) ${AMOUNT}(?: from ${PHONE_MASKED})?\\.\\s*` +
   `(?:Ref [^.]+\\.\\s*)?` +
   `Fee (?:Tk|BDT) ${AMOUNT}\\.\\s*` +
   `Balance (?:Tk|BDT) ${AMOUNT}\\.\\s*` +
@@ -297,7 +302,9 @@ function parseBkashSms(text) {
       // note at the top before changing this.
       type: 'received',
       amount: parseAmount(amount),
-      senderNumber,
+      // Absent in the "payment of Tk" wording; null, not undefined, like the
+      // other senderless patterns.
+      senderNumber: senderNumber || null,
       fee: parseAmount(fee),
       balance: parseAmount(balance),
       trxid: trxid.toUpperCase(),
